@@ -127,10 +127,22 @@ void CPDF_DeviceCS::TranslateImageLine(pdfium::span<uint8_t> dest_span,
         }
         break;
       }
+      // Neighbouring pixels are often identical (flat areas, line art), so
+      // reuse the previous conversion when the input pixel repeats.
+      // AdobeCmykToStandardRgb() is a pure function of its inputs.
+      FX_CMYK_STRUCT<uint8_t> last_cmyk;
+      FX_RGB_STRUCT<uint8_t> rgb;
+      bool have_last = false;
       for (const auto& cmyk : cmyk_in.first(pixels)) {
-        // TODO(tsepez): maybe this is a FX_BGR_STRUCT in reality?
-        FX_RGB_STRUCT<uint8_t> rgb = AdobeCmykToStandardRgb(
-            cmyk.cyan, cmyk.magenta, cmyk.yellow, cmyk.key);
+        if (!have_last || cmyk.cyan != last_cmyk.cyan ||
+            cmyk.magenta != last_cmyk.magenta ||
+            cmyk.yellow != last_cmyk.yellow || cmyk.key != last_cmyk.key) {
+          // TODO(tsepez): maybe this is a FX_BGR_STRUCT in reality?
+          rgb = AdobeCmykToStandardRgb(cmyk.cyan, cmyk.magenta, cmyk.yellow,
+                                       cmyk.key);
+          last_cmyk = cmyk;
+          have_last = true;
+        }
         rgb_out.front().red = rgb.blue;
         rgb_out.front().green = rgb.green;
         rgb_out.front().blue = rgb.red;
